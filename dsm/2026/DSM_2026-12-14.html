@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>DSM 리포트 2026-12-14</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%93%8A%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
+<style>
+/* Daily-Stock-Movers 일일 리포트 — report.py 가 아래 dsm-data 에 데이터를 넣어 만든다.
+   화면은 이 파일 안 스크립트가 그린다. 투자 리서치 허브(사이트)에서 열면 메모를 쓸 수 있고(../memo.js →
+   비공개 메모 저장소), 텔레그램으로 받은 파일에서는 메모 대신 사이트 링크를 보여준다. */
+:root {
+  --bg: #f3f4f6; --surface: #ffffff; --ink: #14171c; --ink-2: #4a5160; --ink-3: #6f7786;
+  --line: #e1e4e9; --track: #eceef1; --tracked: #c3c9d2; --band: #eef1f4;
+  --up: #d42a3c; --up-text: #c01e33; --down-text: #1c5bc6; --on-up: #ffffff; --accent: #0b766c;
+  --up-1: #f3a3ab; --up-2: #e4606f; --up-3: #c62539; --up-4: #7d0b20; --wash: #f8d3d7;
+  --font-sans: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e1115; --surface: #161a20; --ink: #e8ebf0; --ink-2: #b1b8c4; --ink-3: #8a92a0;
+    --line: #283039; --track: #1e242b; --tracked: #48505c; --band: #1c2128;
+    --up: #f0505f; --up-text: #ff6f7d; --down-text: #6aa5ff; --on-up: #1b0a0d; --accent: #34b5a8;
+    --up-1: #6e2a33; --up-2: #a8343f; --up-3: #e44a5a; --up-4: #ff9aa4; --wash: #4a2027;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 var(--font-sans); }
+.page {
+  max-width: 1280px; margin: 0 auto; display: grid; gap: 28px;
+  padding-block: 20px 110px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.page > * { min-width: 0; }
+.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+a { color: inherit; text-decoration-color: var(--tracked); text-underline-offset: 2px; }
+a:hover { text-decoration-color: currentColor; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+.up { color: var(--up-text); }
+.down { color: var(--down-text); }
+.muted { color: var(--ink-3); }
+.noscript { max-width: 640px; margin: 40px auto; padding: 16px; font: 15px/1.6 system-ui, sans-serif; }
+
+.masthead { display: grid; gap: 10px; }
+.eyebrow { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); font-weight: 600; }
+h1 { margin: 0; font-size: clamp(26px, 6vw, 38px); line-height: 1.15; font-weight: 700; letter-spacing: -.01em; text-wrap: balance; }
+.meta { color: var(--ink-2); font-size: 14px; }
+.conds { display: flex; flex-wrap: wrap; gap: 6px; }
+.cond { font-size: 12.5px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink-2); }
+.market { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; font-size: 14px; color: var(--ink-2); border-top: 1px solid var(--line); padding-top: 12px; }
+.market b { color: var(--ink); font-weight: 600; }
+.jump { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 14px; }
+
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-block: 1px solid var(--line); }
+.kpi { padding: 14px 16px; display: grid; gap: 2px; align-content: start; }
+.kpi + .kpi { border-left: 1px solid var(--line); }
+.kpi:first-child { padding-left: 0; }
+.kpi .lbl { font-size: 13px; color: var(--ink-2); }
+.kpi .val { font-size: 28px; font-weight: 600; line-height: 1.2; }
+.kpi .sub { font-size: 13px; color: var(--ink-3); }
+@media (max-width: 640px) {
+  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kpi:nth-child(3) { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); }
+  .kpi:nth-child(4) { border-top: 1px solid var(--line); }
+}
+
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+.sec-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; margin-bottom: 14px; }
+h2 { margin: 0; font-size: 19px; font-weight: 700; text-wrap: balance; }
+.sec-head p { margin: 0; font-size: 13.5px; color: var(--ink-2); max-width: 64ch; }
+.notice { font-size: 13px; color: var(--ink-2); background: var(--bg); border-radius: 8px; padding: 6px 10px; margin: 0 0 12px; }
+
+.tl { --namew: 92px; position: relative; display: grid; gap: 3px; }
+@media (min-width: 720px) { .tl { --namew: 148px; } }
+.tl-row { display: grid; grid-template-columns: var(--namew) repeat(var(--n), minmax(0, 1fr)); column-gap: 1px; align-items: center; }
+.tl-name { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 8px; text-decoration: none; }
+.tl-name:hover { text-decoration: underline; }
+.tl-row.hl .tl-name { font-weight: 700; }
+.c { height: 18px; border-radius: 2px; background: var(--track); position: relative; cursor: pointer; }
+.c.trk { background: var(--tracked); }
+.c.u1 { background: var(--up-1); } .c.u2 { background: var(--up-2); }
+.c.u3 { background: var(--up-3); } .c.u4 { background: var(--up-4); }
+.c.post::after { content: ""; position: absolute; left: 50%; top: 50%; width: clamp(3px, 45%, 6px); aspect-ratio: 1; border-radius: 50%; background: var(--surface); transform: translate(-50%, -50%); }
+.tl-band .b { font-size: 11px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-top: 2px solid var(--line); padding-top: 3px; }
+.tl-band .b.krx { border-top-color: var(--ink-3); color: var(--ink-2); }
+.tl-axis span { font-size: 11px; color: var(--ink-3); justify-self: center; white-space: nowrap; font-family: var(--font-mono); }
+.tl-cursor { position: absolute; pointer-events: none; outline: 2px solid var(--ink); outline-offset: 1px; border-radius: 2px; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12.5px; color: var(--ink-2); margin-top: 14px; }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.sw { width: 12px; height: 12px; border-radius: 2px; display: inline-block; position: relative; }
+.sw.dot::after { content: ""; position: absolute; inset: 3px; border-radius: 50%; background: var(--surface); }
+.readout { margin-top: 10px; font-size: 13.5px; min-height: 2.8em; padding: 8px 12px; border-radius: 8px; background: var(--bg); color: var(--ink-2); }
+.readout b { color: var(--ink); }
+
+.filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.fbtn { font: inherit; font-size: 13px; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); cursor: pointer; }
+.fbtn[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+table.sum { border-collapse: separate; border-spacing: 0; width: 100%; min-width: 1140px; font-size: 14px; }
+table.sum th { font-size: 12.5px; font-weight: 600; color: var(--ink-2); text-align: right; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; background: var(--surface); }
+table.sum th button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+table.sum th[aria-sort="descending"] button::after { content: " ↓"; }
+table.sum th[aria-sort="ascending"] button::after { content: " ↑"; }
+table.sum td { padding: 9px 10px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; vertical-align: middle; }
+table.sum tr:last-child td { border-bottom: 0; }
+table.sum .l { text-align: left; }
+table.sum .name { position: sticky; left: 0; z-index: 1; background: var(--surface); text-align: left; box-shadow: 1px 0 0 var(--line); }
+table.sum td.name a { font-weight: 600; }
+.sub { display: block; font-size: 12px; color: var(--ink-3); }
+.chip { display: inline-block; font-size: 12px; line-height: 1.4; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--ink-2); white-space: nowrap; }
+.chip.limit { background: var(--up); border-color: var(--up); color: var(--on-up); font-weight: 600; }
+.chip.memo-chip { border-color: var(--accent); color: var(--accent); }
+.memo-snip { display: inline-block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; color: var(--ink-2); }
+.note { font-size: 12.5px; color: var(--ink-3); margin: 10px 0 0; }
+.rg-track { stroke: var(--line); stroke-width: 2; }
+.rg-zero { stroke: var(--ink-3); stroke-width: 1; }
+.rg-bar { fill: var(--wash); }
+.rg-first { fill: var(--surface); stroke: var(--ink-2); stroke-width: 1.5; }
+.rg-close { fill: var(--ink); }
+
+.cards-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 12px; }
+.cards { display: grid; gap: 12px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; scroll-margin-top: 12px; }
+.card > summary { list-style: none; cursor: pointer; display: grid; gap: 6px; padding: 14px 16px; }
+.card > summary::-webkit-details-marker { display: none; }
+.s-top { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.s-rank { font-family: var(--font-mono); color: var(--ink-3); font-size: 13px; }
+.s-name { font-size: 17px; font-weight: 700; }
+.s-mkt { font-size: 12px; color: var(--ink-3); }
+.s-chev { margin-left: auto; color: var(--ink-3); transition: transform .15s; }
+.card:not([open]) .s-chev { transform: rotate(-90deg); }
+@media (prefers-reduced-motion: reduce) { .s-chev { transition: none; } }
+.s-metrics { display: flex; flex-wrap: wrap; gap: 4px 20px; align-items: baseline; font-size: 14.5px; }
+.s-metrics .k { font-size: 12px; color: var(--ink-3); margin-right: 5px; }
+.card-body { display: grid; gap: 20px; padding: 16px; border-top: 1px solid var(--line); }
+.card-body > * { min-width: 0; }
+@media (min-width: 860px) { .card-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .memo { grid-column: 1 / -1; } }
+@media (min-width: 1180px) { .card-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(260px, 300px); } .memo { grid-column: auto; } }
+.col { display: grid; gap: 18px; align-content: start; }
+h3 { font-size: 14px; font-weight: 700; margin: 0 0 8px; }
+h3 small { font-weight: 400; color: var(--ink-3); font-size: 12px; }
+.kv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin: 0; }
+.kv > div { min-width: 0; }
+.kv dt { font-size: 12.5px; color: var(--ink-3); }
+.kv dd { margin: 0; font-size: 14.5px; }
+.spark { margin: 0; }
+.spark svg { display: block; width: 100%; height: auto; touch-action: pan-y; }
+.spark figcaption { font-size: 13px; color: var(--ink-2); min-height: 1.6em; margin-top: 4px; }
+.sv-band { fill: var(--band); }
+.sv-grid { stroke: var(--line); stroke-width: 1; }
+.sv-thr { stroke: var(--ink-3); stroke-width: 1; opacity: .6; }
+.sv-lbl { fill: var(--ink-3); font-size: 11px; font-family: var(--font-mono); }
+.sv-trk { fill: none; stroke: var(--tracked); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.sv-met { fill: none; stroke: var(--up); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.sv-first { fill: var(--surface); stroke: var(--up); stroke-width: 2; }
+.sv-post { fill: var(--up); stroke: var(--surface); stroke-width: 2; }
+.sv-end { fill: var(--up); stroke: var(--surface); stroke-width: 2; }
+.sv-endlbl { fill: var(--ink); font-size: 12px; font-weight: 600; font-family: var(--font-mono); }
+.sv-firstlbl { fill: var(--ink-2); font-size: 11px; }
+.sv-cur { stroke: var(--ink-2); stroke-width: 1; }
+.sv-curdot { fill: var(--ink); stroke: var(--surface); stroke-width: 2; }
+.sv-hit { fill: transparent; }
+.mat ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.mat li { display: grid; grid-template-columns: 3.2em auto minmax(0, 1fr); gap: 8px; align-items: baseline; font-size: 14px; }
+.mat time { font-family: var(--font-mono); font-size: 12.5px; color: var(--ink-3); }
+.mat .src { display: block; font-size: 12px; color: var(--ink-3); }
+.tag { font-size: 11.5px; padding: 0 6px; border-radius: 4px; border: 1px solid var(--line); color: var(--ink-2); white-space: nowrap; }
+.tag.add { border-color: var(--up); color: var(--up-text); }
+.mat .none { font-size: 14px; color: var(--ink-3); margin: 0; }
+table.fin { border-collapse: collapse; width: 100%; min-width: 330px; font-size: 13.5px; }
+table.fin th { font-size: 12px; color: var(--ink-3); font-weight: 600; text-align: right; padding: 4px 8px; border-bottom: 1px solid var(--line); }
+table.fin th:first-child, table.fin td:first-child { text-align: left; padding-left: 0; }
+table.fin td { text-align: right; padding: 5px 8px; font-family: var(--font-mono); font-variant-numeric: tabular-nums; vertical-align: top; }
+table.fin td small { display: block; font-size: 11.5px; }
+table.fin tr.gap td { border-top: 1px solid var(--line); padding-top: 8px; }
+.st { font-size: 10.5px; font-family: var(--font-sans); padding: 0 4px; border-radius: 3px; border: 1px solid var(--line); color: var(--ink-2); margin-left: 4px; vertical-align: 1px; }
+.links { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13.5px; color: var(--ink-2); border-top: 1px solid var(--line); padding-top: 12px; }
+.btn { font: inherit; font-size: 13px; padding: 5px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+.btn.primary { background: var(--ink); border-color: var(--ink); color: var(--surface); }
+a.btn { display: inline-block; justify-self: start; text-decoration: none; }
+.memo-off { margin: 0; font-size: 13.5px; color: var(--ink-2); }
+
+.memo { background: var(--bg); border-radius: 10px; padding: 14px; display: grid; gap: 12px; align-content: start; min-width: 0; }
+.memo h3 { margin: 0; }
+.memo textarea { width: 100%; min-height: 128px; resize: vertical; font: inherit; font-size: 14px; line-height: 1.55; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+.memo textarea::placeholder { color: var(--ink-3); }
+.memo-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.memo .status { font-size: 12.5px; color: var(--ink-3); }
+.hist { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 8px; font-size: 13px; }
+.hist li { border-top: 1px solid var(--line); padding-top: 8px; display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; }
+.hist-note { flex-basis: 100%; color: var(--ink-2); white-space: pre-wrap; }
+
+.savebar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; justify-content: center; pointer-events: none;
+  padding: 10px max(16px, env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+.savebar-in { pointer-events: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; background: var(--ink); color: var(--surface);
+  border-radius: 12px; padding: 10px 14px; box-shadow: 0 6px 24px rgba(0, 0, 0, .25); font-size: 14px; max-width: 760px; }
+.savebar .btn { background: var(--surface); color: var(--ink); border-color: var(--surface); font-weight: 600; }
+
+footer { font-size: 12.5px; color: var(--ink-3); border-top: 1px solid var(--line); padding-top: 14px; }
+footer ul { margin: 0; padding-left: 18px; display: grid; gap: 3px; }
+</style>
+</head>
+<body>
+<main class="page" id="app"></main>
+<noscript><p class="noscript">이 리포트는 스크립트를 실행할 수 있는 브라우저(Chrome·Edge·Safari 등)에서 파일을 열어야 보입니다.</p></noscript>
+<script id="dsm-data" type="application/json">{"date":"20261214","fileDate":"2026-12-14","dateLabel":"2026년 12월 14일 월요일","generated":"20:15","times":["08:15","08:30","08:45","09:00","09:15","09:30","09:45","10:00","10:15","10:30","10:45","11:00","11:15","11:30","11:45","12:00","12:15","12:30","12:45","13:00","13:15","13:30","13:45","14:00","14:15","14:30","14:45","15:00","15:15","15:30","15:45","16:00","16:15","16:30","16:45","17:00","17:15","17:30","17:45","18:00","18:15","18:30","18:45","19:00","19:15","19:30","19:45","20:00","20:15"],"interval":15,"lastSlot":48,"firstRecorded":0,"market":{"kospi":127784.49,"kosdaq":68099.89},"conds":{"mac":2000.0,"flu":9.0,"tv":300.0,"mult":3.0,"avgDays":120},"detected":16,"site":"https://c2insight.github.io/MyTradingR/","stocks":[{"code":"053800","name":"안랩","mkt":"KOSDAQ","rank":19,"price":266500,"flu":23.95,"tv":3062.37,"avg":377.44925,"mac":29652.0,"upper":false,"base":215000,"ohlc":[216500,279000,216000],"series":[null,null,null,null,null,null,null,null,[1,14.42,246000,19,1132.39],[1,16.28,250000,22,1181.46],[1,19.53,257000,22,1315.12],[1,19.53,257000,23,1378.14],[1,24.88,268500,20,1612.31],[1,24.42,267500,16,1972.76],[1,22.56,263500,17,2075.25],[1,21.63,261500,17,2169.79],[1,21.86,262000,17,2201.85],[1,19.53,257000,17,2279.44],[1,17.91,253500,16,2385.04],[1,20.0,258000,16,2451.28],[1,20.0,258000,16,2488.39],[1,19.77,257500,16,2515.35],[1,18.6,255000,17,2547.21],[1,19.3,256500,17,2582.83],[1,19.3,256500,18,2608.33],[1,19.3,256500,19,2628.98],[1,22.09,262500,18,2712.32],[1,22.33,263000,18,2881.7],[1,23.95,266500,18,2965.39],[1,23.95,266500,18,3029.11],[1,23.95,266500,18,3060.44],[1,23.95,266500,18,3062.37],[1,23.95,266500,18,3062.37],[1,23.95,266500,18,3062.37],[1,23.95,266500,18,3062.37],[1,23.95,266500,18,3062.37],[1,23.95,266500,18,3062.37],[1,23.95,266500,18,3062.37],[1,23.95,266500,18,3062.37],[1,23.95,266500,18,3062.37],[1,23.95,266500,18,3062.37],[1,23.95,266500,18,3062.37],[1,23.95,266500,18,3062.37],[1,23.95,266500,18,3062.37],[1,23.95,266500,18,3062.37],[1,23.95,266500,18,3062.37],[1,23.95,266500,18,3062.37],[1,23.95,266500,19,3062.37],[1,23.95,266500,19,3062.37]],"firstHhmm":"10:15","firstSlot":8,"posts":[["10:15",8,"https://t.me/c/4375607115/8584","new"],["13:45",22,"https://t.me/c/4375607115/8611","update"]],"mat":[{"kind":"뉴스","title":"[특징주] 안랩 주가, 사이버 보안 수요 기대감에 21%↑","url":"https://www.ggilbo.com/news/articleView.html?idxno=1199172","date":"","hhmm":"10:15"},{"kind":"뉴스","title":"[특징주] AI 해킹 우려에 보안주 강세 지속…엔키화이트햇 상한가·안랩 19%↑","url":"https://www.etoday.co.kr/news/view/2660490","date":"","hhmm":"13:45"}],"fin":{"est":true,"nq":3,"rows":[["3Q26","F",[794.58805645,109.31755429,75.59780805],["23.1","38.7","-40.4"]],["2Q26","F",[713.08784756,53.81783016,64.1290657],["14.5","55.6","-52.0"]],["1Q26","F",[590.62128479,19.26829626,39.71485438],["3.3","84.3","45.1"]],["2027E","E",[3486.0,588.0,584.0],["14.37","38.35","32.13"]],["2026E","E",[3048.0,425.0,442.0],["13.88","27.72","-14.17"]],["2025","F",[2676.57,332.77,514.95],["2.72","20.21","58.96"]]]},"history":[["20261210",10.45],["20261207",15.81],["20261125",29.96],["20261119",11.45],["20261030",20.98],["20261028",20.39]],"naver":"https://m.stock.naver.com/domestic/stock/053800/total"},{"code":"298380","name":"에이비엘바이오","mkt":"KOSDAQ","rank":31,"price":53700,"flu":25.32,"tv":1720.95,"avg":406.0771666666667,"mac":30065.0,"upper":false,"base":42850,"ohlc":[43450,54800,42850],"series":[null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,[1,20.65,51700,36,1249.33],[1,20.65,51700,36,1288.47],[1,19.95,51400,36,1339.46],[1,19.95,51400,36,1373.82],[1,22.75,52600,36,1417.93],[1,22.75,52600,36,1438.27],[1,22.75,52600,35,1457.42],[1,23.22,52800,35,1472.66],[1,23.45,52900,34,1489.93],[1,22.99,52700,33,1497.82],[1,23.22,52800,33,1502.39],[1,23.22,52800,33,1509.66],[1,23.22,52800,33,1512.98],[1,23.69,53000,33,1521.29],[1,24.15,53200,33,1531.26],[1,25.32,53700,33,1560.23],[1,25.55,53800,33,1582.89],[1,25.79,53900,33,1602.63],[1,26.02,54000,32,1616.83],[1,26.02,54000,30,1630.93],[1,25.55,53800,30,1642.3],[1,24.39,53300,30,1657.16],[1,25.32,53700,30,1679.52],[1,25.32,53700,30,1720.95],[1,25.32,53700,31,1720.95]],"firstHhmm":"14:15","firstSlot":24,"posts":[["14:15",24,"https://t.me/c/4375607115/8616","new"],["19:15",44,"https://t.me/c/4375607115/8643","update"]],"mat":[{"kind":"뉴스","title":"[특징주] 제약·바이오株 동반 반등…에이비엘바이오 24%↑","url":"https://www.newspim.com/news/view/20261214000843","date":"","hhmm":"14:15"},{"kind":"뉴스","title":"[특징주] 에이비엘바이오, 항암 신약 임상 성과에 매수세 유입...이중항체 플랫폼 부각","url":"https://www.widedaily.com/news/articleView.html?idxno=306303","date":"","hhmm":"14:15"},{"kind":"공시","title":"[기재정정]주식매수선택권부여에관한신고","url":"https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261211000665","date":"20261211","hhmm":"14:15"},{"kind":"공시","title":"주주명부폐쇄기간또는기준일설정","url":"https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261211901335","date":"20261211","hhmm":"14:15"},{"kind":"뉴스","title":"[특징주] 에이비엘바이오, 유방암 병용임상 효과 확인으로 22.52% 급등","url":"https://www.biotimes.co.kr/news/articleView.html?idxno=36952","date":"","hhmm":"19:15"}],"fin":{"est":true,"nq":3,"rows":[["3Q26","F",[87.57333333,-199.09075494,-246.24399636],["506.8","적자지속","적자지속"]],["2Q26","F",[197.04,-168.10005301,-150.01965856],["-74.0","적자전환","적자전환"]],["1Q26","F",[131.36,-172.25118856,-146.61465146],["506.8","적자지속","적자지속"]],["2028E","E",[1020.0,-340.0,-230.0],["6.25","적자지속","적자지속"]],["2027E","E",[960.0,-290.0,-200.0],["7.87","적자지속","적자지속"]],["2026E","E",[890.0,-120.0,-30.0],["12.16","적자지속","적자지속"]],["2025","F",[793.5,-403.9,-378.77],["137.55","적자지속","적자지속"]]]},"history":[],"naver":"https://m.stock.naver.com/domestic/stock/298380/total"},{"code":"200710","name":"에이디테크놀로지","mkt":"KOSDAQ","rank":51,"price":18010,"flu":11.86,"tv":1114.08,"avg":93.94983333333333,"mac":2423.0,"upper":false,"base":16100,"ohlc":[17200,20200,17200],"series":[null,[1,18.01,19000,5,386.44],[1,16.34,18730,5,440.66],[1,16.15,18700,5,450.75],[1,24.84,20100,17,669.25],[1,18.07,19010,17,804.65],[1,15.96,18670,19,848.4],[1,15.03,18520,24,877.28],[1,13.98,18350,27,902.98],[1,14.04,18360,29,918.62],[1,14.84,18490,29,934.28],[1,13.17,18220,29,949.39],[1,11.93,18020,29,976.92],[1,11.93,18020,30,991.92],[1,11.68,17980,32,999.93],[1,13.11,18210,33,1013.84],[1,13.17,18220,35,1019.56],[1,12.61,18130,36,1025.38],[1,11.93,18020,36,1030.47],[1,12.55,18120,36,1034.07],[1,12.61,18130,36,1037.28],[1,12.98,18190,38,1042.21],[1,12.24,18070,38,1045.91],[1,12.67,18140,38,1049.28],[1,12.3,18080,39,1054.66],[1,11.8,18000,41,1062.29],[1,11.37,17930,43,1070.79],[1,11.68,17980,47,1076.34],[1,11.74,17990,48,1079.8],[1,11.55,17960,48,1081.92],[1,11.49,17950,51,1084.82],[1,11.93,18020,51,1086.85],[1,11.93,18020,51,1087.98],[1,11.55,17960,51,1089.03],[1,11.49,17950,51,1089.88],[1,11.68,17980,51,1091.45],[1,11.37,17930,51,1093.11],[1,11.37,17930,51,1093.7],[1,11.61,17970,51,1095.16],[1,11.43,17940,51,1095.8],[1,11.55,17960,51,1097.41],[1,11.68,17980,51,1098.11],[1,11.74,17990,51,1099.79],[1,11.99,18030,51,1101.09],[1,11.8,18000,51,1101.93],[1,11.61,17970,51,1103.89],[1,11.43,17940,51,1105.69],[1,11.86,18010,51,1114.08],[1,11.86,18010,51,1114.08]],"firstHhmm":"08:30","firstSlot":1,"posts":[["08:30",1,"https://t.me/c/4375607115/8572","new"],["09:15",4,"https://t.me/c/4375607115/8576","update"],["09:45",6,"https://t.me/c/4375607115/8579","update"],["10:30",9,"https://t.me/c/4375607115/8587","update"]],"mat":[{"kind":"뉴스","title":"[특징주] 에이디테크놀로지, 네덜란드 AI 가속기 기업과 273억 규모 반도체 개발계약에 상승세","url":"https://www.etoday.co.kr/news/view/2660316","date":"","hhmm":"09:15"},{"kind":"뉴스","title":"[특징주] 에이디테크놀로지, 273억원 규모 ASIC 개발 계약에 21% 급등","url":"https://www.viva100.com/article/20261214500130","date":"","hhmm":"09:15"},{"kind":"뉴스","title":"[특징주] 에이디테크놀로지, 273억 규모 ASIC 개발 계약…두 자릿수 강세","url":"https://www.ekn.kr/web/view.php?key=20261214024542730","date":"","hhmm":"09:45"},{"kind":"뉴스","title":"[특징주] 에이디테크놀로지, 네덜란드 AI 가속기 기업과 273억 ASIC 계약에 22%대 급등","url":"https://www.widedaily.com/news/articleView.html?idxno=306283","date":"","hhmm":"09:45"},{"kind":"뉴스","title":"[특징주] 에이디테크놀로지, 유럽 AI 반도체 시장 공략…15%대 급등","url":"https://www.ajunews.com/view/20261214094942609","date":"","hhmm":"10:30"}],"fin":{"est":true,"nq":3,"rows":[["3Q26","F",[252.20554737,-14.31609828,-74.6001319],["-31.5","적자전환","적자전환"]],["2Q26","F",[459.45836761,-11.73866599,-65.40691262],["35.0","적자지속","적자지속"]],["1Q26","F",[360.32593804,-3.57067847,3.5749166],["10.4","적자지속","흑자전환"]],["2028E","E",[5410.5,565.5,470.0],["75.81","148.57","174.05"]],["2027E","E",[3077.5,227.5,171.5],["56.54","622.22","흑자전환"]],["2026E","E",[1966.0,31.5,-72.0],["19.51","10.42","적자전환"]],["2025","F",[1645.12,28.53,35.78],["54.41","흑자전환","흑자전환"]]]},"history":[["20261113",19.73]],"naver":"https://m.stock.naver.com/domestic/stock/200710/total"},{"code":"027360","name":"아주IB투자","mkt":"KOSDAQ","rank":71,"price":4080,"flu":21.97,"tv":925.14,"avg":101.20958333333334,"mac":4943.0,"upper":false,"base":3345,"ohlc":[3530,4170,3515],"series":[null,null,null,null,null,null,null,null,[1,16.89,3910,76,317.83],[1,17.49,3930,66,399.38],[1,15.4,3860,64,440.39],[1,14.8,3840,64,463.65],[1,13.6,3800,63,482.41],[1,15.4,3860,65,496.5],[1,16.29,3890,65,515.78],[1,15.55,3865,66,525.5],[1,15.84,3875,68,533.07],[1,18.98,3980,64,579.44],[1,18.98,3980,63,608.71],[1,19.43,3995,61,640.24],[1,20.18,4020,60,680.12],[1,18.98,3980,62,695.41],[1,18.09,3950,63,713.55],[1,17.64,3935,64,720.48],[1,16.89,3910,65,727.24],[1,16.74,3905,66,737.46],[1,16.14,3885,66,748.27],[1,16.29,3890,70,756.67],[1,16.74,3905,73,765.77],[1,16.44,3895,74,769.9],[1,17.04,3915,79,772.96],[1,17.04,3915,79,773.12],[1,18.24,3955,80,778.97],[1,17.94,3945,81,781.85],[1,17.94,3945,81,783.59],[1,18.24,3955,79,786.68],[1,18.24,3955,79,787.77],[1,18.39,3960,79,788.98],[1,18.24,3955,79,790.24],[1,18.09,3950,79,791.32],[1,18.24,3955,80,793.65],[1,18.39,3960,79,795.13],[1,18.39,3960,78,797.48],[1,18.39,3960,78,799.0],[1,19.28,3990,75,808.81],[1,23.32,4125,74,846.0],[1,23.17,4120,73,891.88],[1,21.97,4080,71,925.14],[1,21.97,4080,71,925.14]],"firstHhmm":"10:15","firstSlot":8,"posts":[["10:15",8,"https://t.me/c/4375607115/8585","new"],["11:00",11,"https://t.me/c/4375607115/8592","update"]],"mat":[{"kind":"뉴스","title":"[특징주] 아주IB투자, 창투사 매수세 확산에 급등...운용자산 2.5조원 국내 톱5 VC 부각","url":"https://www.widedaily.com/news/articleView.html?idxno=306306","date":"","hhmm":"11:00"}],"fin":{"est":false,"nq":3,"rows":[["3Q26","F",[null,-185.96180492,-144.45651059],[null,"적자전환","적자전환"]],["2Q26","F",[null,381.41675404,301.42331308],[null,"1132.8","1143.0"]],["1Q26","F",[null,80.50578292,60.52768881],[null,"943.5","921.9"]],["2025","F",[507.49,118.86,83.18],["-22.65","41.75","0.00"]],["2024","F",[656.08,83.85,83.19],["-11.09","-52.70","-49.89"]],["2023","F",[737.91,177.29,166.02],["16.32","265.90","714.19"]]]},"history":[["20261210",9.16]],"naver":"https://m.stock.naver.com/domestic/stock/027360/total"},{"code":"468530","name":"프로티나","mkt":"KOSDAQ","rank":101,"price":74600,"flu":10.52,"tv":582.09,"avg":136.14366666666666,"mac":8273.0,"upper":false,"base":67500,"ohlc":[70500,79200,69600],"series":[null,null,null,null,null,null,null,null,null,null,null,null,null,null,[1,13.93,76900,89,413.97],[1,14.37,77200,89,427.69],[1,14.22,77100,89,440.65],[1,12.3,75800,88,451.45],[1,12.3,75800,89,458.97],[1,13.19,76400,88,470.75],[1,12.74,76100,87,482.75],[1,10.22,74400,87,497.66],[1,10.07,74300,88,507.62],[0,8.15,73000,89,521.9],[0,8.74,73400,89,537.21],[1,10.67,74700,90,546.53],[1,9.63,74000,94,552.64],[1,10.22,74400,97,561.91],[1,9.48,73900,99,567.68],[1,10.37,74500,99,569.76],[1,10.22,74400,100,574.18],[1,10.52,74600,100,574.54],[1,10.37,74500,100,575.01],[1,10.37,74500,100,575.17],[1,10.22,74400,100,575.47],[1,10.52,74600,100,575.63],[1,10.37,74500,100,576.09],[1,10.67,74700,100,576.87],[1,10.67,74700,100,577.2],[1,10.67,74700,100,577.4],[1,10.96,74900,100,578.02],[1,11.11,75000,100,578.44],[1,10.96,74900,100,578.87],[1,11.11,75000,100,579.29],[1,10.81,74800,100,579.75],[1,10.52,74600,100,580.19],[1,10.96,74900,100,580.76],[1,10.52,74600,100,582.09],[1,10.52,74600,101,582.09]],"firstHhmm":"11:45","firstSlot":14,"posts":[["11:45",14,"https://t.me/c/4375607115/8598","new"]],"mat":[],"fin":{"est":true,"nq":3,"rows":[["3Q26","F",[1.8735762,-40.48950217,-29.58346372],["-67.8","적자지속","적자지속"]],["2Q26","F",[3.4927645,-39.55963406,-31.1194903],["-63.8","적자지속","적자지속"]],["1Q26","F",[1.685575,-47.12013613,-32.81984247],["-84.1","적자지속","적자지속"]],["2028E","E",[316.95,42.9,62.65],["169.52","흑자전환","흑자전환"]],["2027E","E",[117.6,-98.4,-59.0],["523.32","적자지속","적자지속"]],["2026E","E",[18.87,-159.23,-110.33],["-36.07","적자지속","적자지속"]],["2025","F",[29.51,-113.68,-90.12],["28.26","적자지속","적자지속"]]]},"history":[["20261105",24.44]],"naver":"https://m.stock.naver.com/domestic/stock/468530/total"},{"code":"214150","name":"클래시스","mkt":"KOSDAQ","rank":106,"price":26850,"flu":22.05,"tv":553.15,"avg":113.51558333333332,"mac":17516.0,"upper":false,"base":22000,"ohlc":[23200,27400,23200],"series":[null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,[1,16.36,25600,120,341.31],[1,16.36,25600,121,344.53],[1,15.91,25500,123,348.87],[1,15.91,25500,124,354.38],[1,17.5,25850,122,364.08],[1,21.14,26650,119,394.19],[1,20.0,26400,115,432.44],[1,20.0,26400,117,441.73],[1,21.14,26650,121,452.18],[1,20.45,26500,121,460.42],[1,21.14,26650,124,467.95],[1,21.14,26650,123,470.16],[1,20.68,26550,122,472.47],[1,21.14,26650,122,474.31],[1,22.27,26900,122,479.3],[1,23.41,27150,120,491.43],[1,22.05,26850,115,504.27],[1,22.95,27050,111,509.9],[1,22.95,27050,111,511.79],[1,22.73,27000,111,515.01],[1,22.73,27000,110,524.19],[1,23.64,27200,109,527.53],[1,24.09,27300,108,531.4],[1,23.41,27150,107,533.45],[1,23.41,27150,107,535.52],[1,21.82,26800,107,543.72],[1,22.27,26900,106,546.99],[1,22.05,26850,105,553.15],[1,22.05,26850,106,553.15]],"firstHhmm":"13:15","firstSlot":20,"posts":[["13:15",20,"https://t.me/c/4375607115/8607","new"],["13:45",22,"https://t.me/c/4375607115/8612","update"],["16:00",31,"https://t.me/c/4375607115/8628","update"]],"mat":[{"kind":"뉴스","title":"[특징주] 클래시스, 글로벌 EBD 고성장 기대 속 매수세 유입...에스테틱 장비·소모품 경쟁력 부각","url":"https://www.widedaily.com/news/articleView.html?idxno=306342","date":"","hhmm":"13:45"},{"kind":"뉴스","title":"[특징주] 레이저옵텍, 클래시스 급등·고체형 혈관 레이저 흥행 부각에 장중 13% 넘게 올라","url":"https://www.widedaily.com/news/articleView.html?idxno=306379","date":"","hhmm":"16:00"}],"fin":{"est":true,"nq":3,"rows":[["3Q26","F",[830.23433071,270.03647226,58.93595849],["0.0","-28.2","-82.2"]],["2Q26","F",[1055.15317742,439.40685663,255.21125279],["26.7","2.2","-3.6"]],["1Q26","F",[871.75298796,371.99495214,331.56119496],["13.0","-4.1","11.5"]],["2028E","E",[5593.21,2422.29,1823.71],["21.32","28.02","28.50"]],["2027E","E",[4610.36,1892.14,1419.29],["21.45","29.21","51.18"]],["2026E","E",[3796.07,1464.36,938.79],["12.70","-14.16","-28.86"]],["2025","F",[3368.2,1706.01,1319.7],["38.64","39.33","35.29"]]]},"history":[],"naver":"https://m.stock.naver.com/domestic/stock/214150/total"},{"code":"121600","name":"나노신소재","mkt":"KOSDAQ","rank":110,"price":82400,"flu":15.57,"tv":534.95,"avg":103.03258333333333,"mac":10116.0,"upper":false,"base":71300,"ohlc":[73300,84300,72600],"series":[null,null,null,null,null,null,null,null,null,null,null,null,null,null,[1,15.15,82100,113,312.61],[1,15.15,82100,111,320.8],[1,15.01,82000,112,326.52],[1,16.27,82900,104,358.32],[1,16.27,82900,104,367.68],[1,17.11,83500,103,384.85],[1,17.81,84000,103,410.33],[1,17.67,83900,103,426.12],[1,16.13,82800,103,441.52],[1,16.13,82800,102,452.33],[1,14.87,81900,103,461.54],[1,15.01,82000,104,470.72],[1,15.43,82300,104,484.52],[1,15.01,82000,103,494.98],[1,14.73,81800,106,507.33],[1,15.29,82200,105,512.14],[1,15.29,82200,109,517.03],[1,15.43,82300,109,518.3],[1,15.71,82500,109,519.17],[1,15.57,82400,109,520.52],[1,15.57,82400,109,521.3],[1,15.43,82300,109,521.86],[1,15.43,82300,109,522.6],[1,15.57,82400,109,522.89],[1,15.57,82400,109,523.35],[1,15.85,82600,109,524.02],[1,15.99,82700,109,525.76],[1,15.99,82700,110,526.26],[1,15.99,82700,110,527.05],[1,15.85,82600,110,527.61],[1,15.43,82300,110,529.09],[1,15.29,82200,109,530.49],[1,15.29,82200,110,531.69],[1,15.57,82400,110,534.95],[1,15.57,82400,110,534.95]],"firstHhmm":"11:45","firstSlot":14,"posts":[["11:45",14,"https://t.me/c/4375607115/8599","new"]],"mat":[],"fin":{"est":true,"nq":3,"rows":[["3Q26","F",[423.96837977,66.15549592,19.35952508],["35.7","632.5","19.9"]],["2Q26","F",[365.47748442,53.39739833,60.48713928],["24.5","189.3","흑자전환"]],["1Q26","F",[327.27365934,27.55367131,65.00549275],["46.5","837.9","755.7"]],["2028E","E",[3181.0,559.0,462.5],["50.47","80.03","77.88"]],["2027E","E",[2114.0,310.5,260.0],["38.35","48.21","52.05"]],["2026E","E",[1528.0,209.5,171.0],["36.74","347.55","945.88"]],["2025","F",[1117.45,46.81,16.35],["27.32","56.68","흑자전환"]]]},"history":[["20261111",17.55],["20261104",13.46]],"naver":"https://m.stock.naver.com/domestic/stock/121600/total"},{"code":"488280","name":"에스투더블유","mkt":"KOSDAQ","rank":117,"price":18850,"flu":9.02,"tv":513.54,"avg":69.26258333333334,"mac":2043.0,"upper":false,"base":17290,"ohlc":[17310,20300,17310],"series":[null,null,null,null,null,null,null,null,null,null,[1,10.64,19130,78,360.48],[1,10.12,19040,87,369.59],[1,9.6,18950,92,376.23],[0,8.79,18810,93,382.6],[0,7.75,18630,95,388.83],[0,5.96,18320,96,396.02],[0,6.3,18380,97,403.0],[0,4.11,18000,97,415.26],[0,6.54,18420,95,429.55],[0,6.42,18400,98,434.65],[0,7.58,18600,99,439.69],[0,7.0,18500,100,443.04],[0,6.71,18450,102,446.03],[0,7.69,18620,104,450.77],[0,8.21,18710,104,457.71],[0,8.5,18760,105,463.63],[1,9.43,18920,108,470.09],[0,8.68,18790,109,482.31],[1,9.6,18950,113,487.89],[1,9.02,18850,113,490.32],[0,8.62,18780,118,491.87],[0,8.62,18780,118,492.06],[0,8.39,18740,118,493.26],[0,8.73,18800,118,494.08],[0,8.56,18770,118,495.28],[0,8.91,18830,119,495.63],[0,8.96,18840,120,496.03],[0,8.73,18800,120,496.78],[0,8.73,18800,120,497.83],[1,9.31,18900,120,498.51],[1,9.37,18910,120,501.17],[1,9.54,18940,120,501.72],[1,9.83,18990,120,502.83],[1,10.47,19100,117,505.33],[1,10.35,19080,117,506.88],[0,8.96,18840,116,509.77],[1,9.37,18910,116,510.83],[1,9.02,18850,116,513.54],[1,9.02,18850,117,513.54]],"firstHhmm":"10:45","firstSlot":10,"posts":[["10:45",10,"https://t.me/c/4375607115/8589","new"]],"mat":[],"fin":{"est":true,"nq":3,"rows":[["3Q26","F",[21.25300208,-29.25660365,-30.55148203],["-6.4","적자지속","적자지속"]],["2Q26","F",[20.85113562,-31.62840394,-30.69040389],["7.5","적자지속","적자지속"]],["1Q26","F",[21.76940127,-22.51582443,-19.54935695],["0.1","적자지속","적자지속"]],["2027E","E",[195.0,7.0,20.0],["57.89","흑자전환","흑자전환"]],["2026E","E",[123.5,-54.0,-42.0],["22.41","적자지속","적자지속"]],["2025","F",[100.89,-56.4,-52.91],["4.97","적자지속","적자지속"]]]},"history":[],"naver":"https://m.stock.naver.com/domestic/stock/488280/total"},{"code":"052400","name":"코나아이","mkt":"KOSDAQ","rank":140,"price":28100,"flu":9.34,"tv":428.14,"avg":70.18908333333334,"mac":5992.0,"upper":false,"base":25700,"ohlc":[25700,29100,25550],"series":[null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,[1,10.12,28300,158,326.92],[1,10.89,28500,148,369.5],[1,11.09,28550,146,379.07],[1,10.51,28400,149,384.33],[1,10.12,28300,147,387.37],[1,9.53,28150,146,392.01],[1,9.53,28150,146,393.95],[1,9.34,28100,145,396.92],[1,9.14,28050,144,398.44],[1,9.14,28050,144,400.01],[1,9.14,28050,142,402.72],[1,9.14,28050,142,404.08],[0,8.95,28000,142,405.57],[1,9.14,28050,141,406.87],[1,9.34,28100,141,407.4],[1,9.14,28050,141,408.01],[0,8.95,28000,141,409.35],[0,8.56,27900,141,411.67],[0,8.17,27800,141,415.15],[1,9.14,28050,141,419.3],[1,9.34,28100,138,428.14],[1,9.34,28100,140,428.14]],"firstHhmm":"15:00","firstSlot":27,"posts":[["15:00",27,"https://t.me/c/4375607115/8621","new"]],"mat":[],"fin":{"est":true,"nq":3,"rows":[["3Q26","F",[712.66641868,203.63399772,115.15538094],["-23.6","-32.5","-61.7"]],["2Q26","F",[845.9635868,213.96277626,224.80210791],["25.9","24.3","44.3"]],["1Q26","F",[769.60478043,247.79966851,234.24134355],["32.0","95.4","159.9"]],["2028E","E",[4684.75,1476.25,1226.0],["13.21","17.72","19.61"]],["2027E","E",[4138.0,1254.0,1025.0],["27.45","38.08","34.78"]],["2026E","E",[3246.83,908.17,760.5],["5.02","2.16","2.02"]],["2025","F",[3091.64,888.99,745.43],["30.83","166.05","147.13"]]]},"history":[["20261207",19.96]],"naver":"https://m.stock.naver.com/domestic/stock/052400/total"},{"code":"340450","name":"지씨지놈","mkt":"KOSDAQ","rank":180,"price":12410,"flu":17.3,"tv":331.69,"avg":36.592,"mac":2935.0,"upper":false,"base":10580,"ohlc":[10840,13000,10600],"series":[null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,[1,15.31,12200,158,302.66],[1,15.5,12220,163,306.43],[1,15.69,12240,169,309.68],[1,15.69,12240,172,316.76],[1,15.41,12210,174,320.09],[1,15.97,12270,176,323.77],[1,15.97,12270,176,323.77],[1,16.07,12280,176,324.22],[1,16.54,12330,177,324.78],[1,16.26,12300,177,325.58],[1,16.82,12360,177,325.88],[1,17.11,12390,178,326.39],[1,17.01,12380,177,326.72],[1,17.3,12410,177,327.22],[1,17.01,12380,178,327.48],[1,17.01,12380,178,327.75],[1,17.11,12390,178,328.32],[1,17.2,12400,177,328.37],[1,17.2,12400,177,328.56],[1,17.3,12410,177,328.84],[1,17.11,12390,177,329.48],[1,17.11,12390,178,329.97],[1,17.3,12410,179,331.69],[1,17.3,12410,180,331.69]],"firstHhmm":"14:30","firstSlot":25,"posts":[["14:30",25,"https://t.me/c/4375607115/8618","new"],["15:30",29,"https://t.me/c/4375607115/8625","update"]],"mat":[{"kind":"뉴스","title":"[특징주] 지씨지놈, 생명과학·유전체 업종 매수세 유입에 급등...상급종합병원 100% 공급망 부각","url":"https://www.widedaily.com/news/articleView.html?idxno=306377","date":"","hhmm":"15:30"}],"fin":{"est":true,"nq":3,"rows":[["3Q26","F",[89.3741461,8.52361401,2.55288882],["1.2","10.3","-82.2"]],["2Q26","F",[82.88372326,4.32631985,7.80805073],["6.2","50.5","흑자전환"]],["1Q26","F",[74.35841124,1.39989366,8.13688096],["9.1","흑자전환","174.2"]],["2027E","E",[466.0,46.5,74.0],["25.27","61.74","23.33"]],["2026E","E",[372.0,28.75,60.0],["17.97","132.68","48.36"]],["2025","F",[315.34,12.36,40.44],["21.81","흑자전환","흑자전환"]]]},"history":[],"naver":"https://m.stock.naver.com/domestic/stock/340450/total"},{"code":"272450","name":"진에어","mkt":"KOSPI","rank":187,"price":9600,"flu":10.73,"tv":322.59,"avg":28.232,"mac":5011.0,"upper":false,"base":8670,"ohlc":[9010,10190,8920],"series":[null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,[1,10.15,9550,174,303.37],[1,9.8,9520,178,311.18],[1,10.15,9550,179,313.75],[1,10.84,9610,181,315.35],[1,10.84,9610,181,315.39],[1,10.96,9620,182,315.99],[1,11.3,9650,182,316.65],[1,11.19,9640,182,316.94],[1,11.07,9630,182,317.19],[1,11.07,9630,183,317.77],[1,11.19,9640,183,317.92],[1,10.5,9580,183,318.31],[1,10.5,9580,183,318.62],[1,10.96,9620,183,319.27],[1,10.96,9620,183,319.4],[1,10.96,9620,183,319.54],[1,11.07,9630,183,319.67],[1,11.3,9650,183,320.44],[1,10.96,9620,184,320.87],[1,10.84,9610,184,321.6],[1,10.73,9600,186,322.59],[1,10.73,9600,187,322.59]],"firstHhmm":"15:00","firstSlot":27,"posts":[["15:00",27,"https://t.me/c/4375607115/8622","new"],["17:45",38,"https://t.me/c/4375607115/8636","update"]],"mat":[{"kind":"뉴스","title":"[특징주] 진에어, 제주항공 등 LCC 매수세 확산에 강세...여객 비중 94% 수익 개선 부각","url":"https://www.widedaily.com/news/articleView.html?idxno=306301","date":"","hhmm":"15:00"},{"kind":"공시","title":"[기재정정]증권신고서(합병)","url":"https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261214000480","date":"20261214","hhmm":"17:45"}],"fin":{"est":true,"nq":3,"rows":[["3Q26","F",[4130.82825541,77.65338256,312.47082502],["35.7","흑자전환","흑자전환"]],["2Q26","F",[3602.97536785,-731.0333043,-675.43910596],["17.7","적자지속","적자지속"]],["1Q26","F",[4229.76071549,576.13481142,216.72249415],["1.2","-1.1","-52.6"]],["2028E","E",[17426.67,1420.17,1009.0],["2.58","66.91","110.15"]],["2027E","E",[16988.25,850.88,480.13],["5.65","흑자전환","흑자전환"]],["2026E","E",[16079.78,-103.11,-146.0],["16.43","적자지속","적자지속"]],["2025","F",[13810.81,-191.58,-97.55],["-5.49","적자전환","적자전환"]]]},"history":[["20261110",29.92]],"naver":"https://m.stock.naver.com/domestic/stock/272450/total"}]}</script>
+<script>
+(() => {
+  const D = JSON.parse(document.getElementById("dsm-data").textContent);
+  const T = D.times, N = T.length, LAST = N - 1, DATE = D.date;
+  const app = document.getElementById("app");
+
+  // 사이트(https)에서 열렸는지 — 파일(file:// · 텔레그램 뷰어)이면 메모 대신 사이트 링크
+  const HOSTED = /^https?:$/.test(location.protocol);
+  const HUB = HOSTED ? new URL("../../", location.href).href : (D.site || "");
+  const HUB_LINK = HUB ? `${HUB}#${D.fileDate}` : "";
+  const EMBEDDED = window.top !== window;            // 허브의 리포트 패널 안
+  if (HOSTED) {
+    let ok = false;
+    try { ok = sessionStorage.getItem("hub_auth") === "1"; } catch (e) { /* 저장소 없음 */ }
+    if (!ok) { location.replace(HUB_LINK); return; }  // 잠금 화면을 거치지 않고 들어온 경우
+  }
+
+  // ── 서식 ────────────────────────────────────────────────
+  const won = v => v == null ? "-" : Math.round(v).toLocaleString("ko-KR");
+  const eok = v => v == null ? "-" : Math.abs(v) >= 10000 ? (v / 10000).toFixed(2) + "조" : won(v) + "억";
+  const pct = (v, dp = 2) => v == null ? "-" :
+    (v > 0 ? "+" : "") + v.toLocaleString("ko-KR", { minimumFractionDigits: dp, maximumFractionDigits: dp }) + "%";
+  const dir = v => v == null ? "" : v > 0.005 ? "up" : v < -0.005 ? "down" : "";
+  const sp = (v, dp = 2) => `<span class="num ${dir(v)}">${pct(v, dp)}</span>`;
+  const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const host = u => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch (e) { return ""; } };
+  const md = d => `${d.slice(4, 6)}/${d.slice(6)}`;
+  const hm = d => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  const bucket = f => f < 12 ? 1 : f < 18 ? 2 : f < 29.95 ? 3 : 4;
+  const limitChip = s => s.upper ? ` <span class="chip limit">상한가</span>` : "";
+
+  // ── 가공 ────────────────────────────────────────────────
+  const S = D.stocks.map(d => {
+    const s = { ...d };
+    const col = k => d.series.map(r => r ? r[k] : null);
+    s.met = d.series.map(r => !!(r && r[0]));
+    s.flus = col(1); s.prices = col(2); s.ranks = col(3); s.tvs = col(4);
+    s.base = d.base || d.price / (1 + d.flu / 100);
+    const pf = p => p == null ? null : (p / s.base - 1) * 100;
+    const seen = s.prices.filter(v => v != null);
+    const [o, h, l] = d.ohlc || [null, Math.max(...seen), Math.min(...seen)];
+    s.openFlu = pf(o); s.highFlu = pf(h); s.lowFlu = pf(l);
+    s.firstPrice = d.firstSlot != null ? s.prices[d.firstSlot] : null;
+    s.firstFlu = d.firstSlot != null ? s.flus[d.firstSlot] : null;
+    s.after = s.firstPrice ? (d.price / s.firstPrice - 1) * 100 : null;
+    s.surge = d.tv / d.avg;
+    s.metCount = s.met.filter(Boolean).length;
+    s.tracked = d.series.slice(Math.max(0, d.firstSlot ?? s.met.indexOf(true))).filter(Boolean).length;
+    s.bestRank = Math.min(...s.ranks.filter(v => v != null));
+    s.news = d.mat.filter(m => m.kind === "뉴스").length;
+    s.disc = d.mat.length - s.news;
+    return s;
+  });
+  const BY_CODE = Object.fromEntries(S.map(s => [s.code, s]));
+
+  // ── 메모: 사이트에서만 — 비공개 메모 저장소에서 불러와 자동 저장 (날짜 → 종목 → {t 내용, at 시각}) ──
+  const MEMO = {};
+  const memoText = (d, c) => MEMO[d]?.[c]?.t || "";
+  let memoApi = null;                         // ../memo.js — 불러오기 전에는 입력 막음
+
+  // ── 화면 뼈대 ───────────────────────────────────────────
+  const C = D.conds;
+  const kospi = S.filter(s => s.mkt === "KOSPI").length;
+  const limits = S.filter(s => s.upper);
+  const withMat = S.filter(s => s.mat.length);
+  const afters = S.filter(s => s.after != null);
+  const avgAfter = afters.length ? afters.reduce((a, s) => a + s.after, 0) / afters.length : null;
+  const lastT = T[D.lastSlot];
+  app.innerHTML = `
+    <header class="masthead">
+      <div class="eyebrow">Daily Stock Movers · 일일 리포트</div>
+      <h1>${esc(D.dateLabel)}</h1>
+      <div class="meta">${T[0]}–${T[LAST]} · ${D.interval}분 간격 ${N}회 조회 · ${D.generated} 생성 · 오늘 포착 ${D.detected}종목 중 ${lastT} 조건 충족 ${S.length}종목</div>
+      <div class="conds" aria-label="검색 조건">
+        <span class="cond">시총 ≥ ${won(C.mac)}억</span><span class="cond">상승률 ≥ ${C.flu}%</span>
+        <span class="cond">거래대금 ≥ ${won(C.tv)}억 (KRX+NXT)</span><span class="cond">${C.avgDays}일 평균 ×${C.mult} 초과</span>
+      </div>
+      <div class="market">
+        <span>시장 거래대금 <span class="muted">${lastT}</span></span>
+        <span>코스피 <b class="num">${eok(D.market.kospi)}</b></span><span>코스닥 <b class="num">${eok(D.market.kosdaq)}</b></span>
+        <span>합산 <b class="num">${eok(D.market.kospi + D.market.kosdaq)}</b></span>
+      </div>
+      <nav class="jump" aria-label="바로가기">${HOSTED && !EMBEDDED ? `<a href="${esc(HUB)}">← Top 3 달력</a>` : ""}<a href="#timeline">포착 타임라인</a><a href="#summary">총괄표</a><a href="#detail">종목 상세</a>${!HOSTED && HUB_LINK ? `<a href="${esc(HUB_LINK)}" target="_blank" rel="noopener">투자 리서치 허브 ↗</a>` : ""}</nav>
+    </header>
+    <section class="kpis" aria-label="오늘 요약">${[
+      [`${lastT} 조건 충족`, `${S.length}`, `코스피 ${kospi} · 코스닥 ${S.length - kospi}`],
+      ["상한가 마감", `${limits.length}`, limits.map(s => esc(s.name)).join(", ") || "없음"],
+      ["포착가 대비 종가", `<span class="${dir(avgAfter)}">${pct(avgAfter, 1)}</span>`,
+        `평균 · 상승 ${afters.filter(s => s.after > 0).length} · 하락 ${afters.filter(s => s.after < 0).length}`],
+      ["재료 확인", `${withMat.length}<span class="muted" style="font-size:18px"> / ${S.length}</span>`,
+        `뉴스 ${S.reduce((a, s) => a + s.news, 0)} · 공시 ${S.reduce((a, s) => a + s.disc, 0)} · 불분명 ${S.length - withMat.length}`],
+    ].map(([l, v, s]) => `<div class="kpi"><div class="lbl">${l}</div><div class="val">${v}</div><div class="sub">${s}</div></div>`).join("")}</section>
+    <section class="panel" id="timeline">
+      <div class="sec-head"><h2>포착 타임라인</h2>
+        <p>${lastT} 조건 충족 종목이 하루 동안 어느 회차에 조건을 채웠는지 보여줍니다. 칸이 진할수록 등락률이 높습니다. 칸을 누르면 그 회차의 값이 보입니다.</p></div>
+      ${D.firstRecorded > 0 ? `<p class="notice">회차 기록은 ${T[D.firstRecorded]} 회차부터 있습니다. 그 전 회차는 비어 있고, 최초 포착 시각은 텔레그램 게시 기록을 따릅니다.</p>` : ""}
+      <div class="tl" id="tl" style="--n:${N}" aria-label="종목별 회차 조건 충족 격자"></div>
+      <div class="legend">
+        <span><i class="sw" style="background:var(--up-1)"></i>9–12%</span><span><i class="sw" style="background:var(--up-2)"></i>12–18%</span>
+        <span><i class="sw" style="background:var(--up-3)"></i>18–30%</span><span><i class="sw" style="background:var(--up-4)"></i>상한가</span>
+        <span><i class="sw" style="background:var(--tracked)"></i>포착 후 조건 미달 회차</span>
+        <span><i class="sw dot" style="background:var(--up-3)"></i>상세 메시지 게시 (최초 · 재료 추가)</span>
+      </div>
+      <div class="readout" id="readout" aria-live="polite">칸을 누르면 회차 시각, 등락률, 순위, 거래대금이 여기 표시됩니다.</div>
+    </section>
+    <section class="panel" id="summary">
+      <div class="sec-head"><h2>총괄표</h2>
+        <p>${lastT} 회차에 조건을 충족한 종목만 담습니다. 시가·고가·저가는 KRX+NXT 일봉 기준입니다. 머리글을 누르면 정렬됩니다.</p></div>
+      <div class="filters" id="filters" role="group" aria-label="종목 필터"></div>
+      <div class="table-wrap"><table class="sum" id="sumtable"><thead></thead><tbody></tbody></table></div>
+      <p class="note">일중 범위 막대 = 저가~고가 (전일 종가 대비, −5~30% 공통 눈금) · ○ 최초 포착가 · ┃ 종가 · 세로선 = 전일 종가</p>
+    </section>
+    <section id="detail">
+      <div class="cards-head"><h2>종목 상세</h2><button class="btn" id="toggleAll" type="button">모두 접기</button></div>
+      <div class="cards" id="cards"></div>
+    </section>
+    <footer><ul>
+      <li>${lastT} 회차에 ${C.flu}% 이상 상승·거래대금 등 4개 조건을 모두 충족한 종목만 싣습니다. 낮에 포착됐다가 ${lastT}에 조건을 못 채운 종목은 제외합니다.</li>
+      <li>순위는 코스피+코스닥 전 종목(ETF 포함) 통합 거래대금 순위, 거래대금은 KRX+NXT 합산입니다.</li>
+      <li>등락률 추이는 ${D.interval}분 회차 시점의 값입니다. 회차 사이의 움직임은 일중 고가·저가에만 반영됩니다.</li>
+      <li>포착 후 = 최초 포착 회차 가격 대비 종가. 재료 링크는 기사 원문과 DART 공시 뷰어로 연결됩니다.</li>
+      <li>메모는 투자 리서치 허브에서 리포트를 열면 쓸 수 있습니다. 입력하면 비공개 메모 저장소에 자동 저장되어 어느 기기에서나 같은 메모가 보입니다.</li>
+      <li>실적 단위 억원 · E 컨센서스 추정 · P 잠정실적 공시 · 표시 없음 확정. 출처 키움 REST · DART · FnGuide · 네이버 뉴스.</li>
+    </ul></footer>
+    <div class="savebar" id="savebar" hidden><div class="savebar-in" role="status">
+      <span id="savemsg"></span><button type="button" class="btn" id="saveAll">다시 시도</button>
+    </div></div>`;
+
+  // ── 포착 타임라인 ───────────────────────────────────────
+  const tl = document.getElementById("tl");
+  const zone = t => t < "09:00" ? 0 : t <= "15:30" ? 1 : t <= "20:00" ? 2 : 3;
+  const ZONES = [["", "NXT 프리마켓"], ["krx", "KRX 정규장 09:00–15:30"], ["", "NXT 애프터마켓 15:45–20:00"], ["", "마감 후"]];
+  const bands = [];
+  T.forEach((t, i) => { const z = zone(t); if (bands.length && bands.at(-1)[2] === z) bands.at(-1)[1] = i; else bands.push([i, i, z]); });
+  let html = `<div class="tl-row tl-band"><span></span>${bands.map(([a, b, z]) =>
+    `<span class="b ${ZONES[z][0]}" style="grid-column:${a + 2} / ${b + 3}" title="${ZONES[z][1]}">${b - a > 10 ? ZONES[z][1] : ""}</span>`).join("")}</div>`;
+  [...S].sort((a, b) => a.firstHhmm.localeCompare(b.firstHhmm) || b.tv - a.tv).forEach(s => {
+    html += `<div class="tl-row" data-code="${s.code}"><a class="tl-name" href="#s-${s.code}" title="${esc(s.name)} · 최초 ${s.firstHhmm}">${esc(s.name)}</a>`;
+    for (let i = 0; i < N; i++) {
+      const cls = s.series[i] ? (s.met[i] ? `u${bucket(s.flus[i])}` : "trk") : "";
+      const post = s.posts.some(p => p[1] === i) ? " post" : "";
+      html += `<span class="c ${cls}${post}" data-i="${i}"></span>`;
+    }
+    html += `</div>`;
+  });
+  html += `<div class="tl-row tl-axis"><span></span>${["09:00", "12:00", "15:30", "20:00"].map(t => [T.indexOf(t), t]).filter(([i]) => i >= 0)
+    .map(([i, t]) => `<span style="grid-column:${i + 2}">${t}</span>`).join("")}</div><div class="tl-cursor" id="tlcur" hidden></div>`;
+  tl.innerHTML = html;
+
+  const readout = document.getElementById("readout"), cur = document.getElementById("tlcur");
+  function showCell(cell) {
+    const row = cell.parentElement, s = BY_CODE[row.dataset.code], i = +cell.dataset.i;
+    tl.querySelectorAll(".tl-row.hl").forEach(r => r.classList.remove("hl"));
+    row.classList.add("hl");
+    cur.hidden = false;
+    Object.assign(cur.style, { left: cell.offsetLeft + "px", top: cell.offsetTop + "px", width: cell.offsetWidth + "px", height: cell.offsetHeight + "px" });
+    if (!s.series[i]) {
+      readout.innerHTML = `<b class="num">${T[i]}</b> · <b>${esc(s.name)}</b> — ${T[i] < s.firstHhmm ? `포착 전 (최초 포착 ${s.firstHhmm})` : "이 회차 기록 없음"}`;
+      return;
+    }
+    const post = s.posts.find(p => p[1] === i);
+    readout.innerHTML = `<b class="num">${T[i]}</b> <span class="muted">${i + 1}/${N}회</span> · <b>${esc(s.name)}</b> · ${sp(s.flus[i])} · ` +
+      `<span class="num">${won(s.prices[i])}원</span> · ${s.ranks[i]}위 · <span class="num">${eok(s.tvs[i])} ×${(s.tvs[i] / s.avg).toFixed(1)}</span> · ` +
+      (s.met[i] ? "조건 충족" : "조건 미달") +
+      (post && post[2] ? ` · <a href="${esc(post[2])}">${post[3] === "new" ? "최초 상세" : "재료 추가"} 메시지 ↗</a>` : "");
+  }
+  tl.addEventListener("pointerover", e => { const c = e.target.closest(".c"); if (c && e.pointerType === "mouse") showCell(c); });
+  tl.addEventListener("click", e => { const c = e.target.closest(".c"); if (c) showCell(c); });
+
+  // ── 총괄표 ──────────────────────────────────────────────
+  function rangeSvg(s) {
+    const x = p => 4 + (Math.max(-5, Math.min(30, p)) + 5) / 35 * 104;
+    return `<svg width="112" height="20" viewBox="0 0 112 20" role="img" aria-label="저가 ${pct(s.lowFlu)} 고가 ${pct(s.highFlu)} 포착 ${pct(s.firstFlu)} 종가 ${pct(s.flu)}">` +
+      `<line class="rg-track" x1="4" y1="10" x2="108" y2="10"/>` +
+      (s.lowFlu != null && s.highFlu != null ? `<rect class="rg-bar" x="${x(s.lowFlu)}" y="6" width="${Math.max(2, x(s.highFlu) - x(s.lowFlu))}" height="8" rx="2"/>` : "") +
+      `<line class="rg-zero" x1="${x(0)}" y1="3" x2="${x(0)}" y2="17"/>` +
+      `<rect class="rg-close" x="${x(s.flu) - 1}" y="3" width="2" height="14"/>` +
+      (s.firstFlu != null ? `<circle class="rg-first" cx="${x(s.firstFlu)}" cy="10" r="3.5"/>` : "") + `</svg>`;
+  }
+  const COLS = [
+    { t: "종목", cls: "name", key: s => s.name, asc: true, td: s => `<a href="#s-${s.code}">${esc(s.name)}</a><span class="sub">${s.mkt} · ${s.code}</span>` },
+    { t: "최초 포착", key: s => s.firstHhmm, asc: true, td: s => `<span class="num">${s.firstHhmm}</span><span class="sub">${s.firstSlot != null ? `${s.firstSlot + 1}회차 · ${s.ranks[s.firstSlot]}위` : "회차 기록 전"}</span>` },
+    { t: "종가", key: s => s.price, td: s => `<span class="num">${won(s.price)}</span>` },
+    { t: "등락률", key: s => s.flu, td: s => sp(s.flu) + limitChip(s) },
+    { t: "포착 후", key: s => s.after ?? -999, td: s => `${sp(s.after, 1)}<span class="sub num">${s.firstPrice ? won(s.firstPrice) + " →" : "포착가 기록 없음"}</span>` },
+    { t: "일중 범위", cls: "l", td: rangeSvg },
+    { t: "거래대금", key: s => s.tv, td: s => `<span class="num">${eok(s.tv)}</span>` },
+    { t: `${C.avgDays}일 배수`, key: s => s.surge, td: s => `<span class="num">×${s.surge.toFixed(1)}</span><span class="sub num">평균 ${eok(s.avg)}</span>` },
+    { t: "순위", key: s => s.rank, asc: true, td: s => `<span class="num">${s.rank}위</span><span class="sub">최고 ${s.bestRank}위</span>` },
+    { t: "시총", key: s => s.mac, td: s => `<span class="num">${eok(s.mac)}</span>` },
+    { t: "충족 회차", key: s => s.metCount, td: s => `<span class="num">${s.metCount}/${s.tracked}회</span><span class="sub">포착 이후 기록</span>` },
+    { t: "재료", cls: "l", key: s => s.mat.length, td: s => s.mat.length ? `뉴스 ${s.news} · 공시 ${s.disc}` : `<span class="muted">불분명</span>` },
+    { t: "메모", cls: "l", key: s => memoText(DATE, s.code) ? 1 : 0, td: s => memoText(DATE, s.code) ?
+        `<span class="memo-snip" title="${esc(memoText(DATE, s.code))}">${esc(memoText(DATE, s.code))}</span>` : `<span class="muted">—</span>` },
+  ].filter(c => HOSTED || c.t !== "메모");
+  const FILTERS = [["전체", s => true], ["상한가", s => s.upper], ["코스피", s => s.mkt === "KOSPI"], ["코스닥", s => s.mkt === "KOSDAQ"],
+    ["재료 불분명", s => !s.mat.length], ["메모 있음", s => !!memoText(DATE, s.code)]].filter(([t]) => HOSTED || t !== "메모 있음");
+  let sortCol = 6, sortAsc = false, filt = 0;
+  const table = document.getElementById("sumtable"), fbox = document.getElementById("filters");
+  function renderTable() {
+    table.tHead.innerHTML = `<tr>${COLS.map((c, k) => `<th class="${c.cls || ""}" scope="col"${k === sortCol ? ` aria-sort="${sortAsc ? "ascending" : "descending"}"` : ""}>` +
+      (c.key ? `<button type="button" data-k="${k}">${c.t}</button>` : c.t) + `</th>`).join("")}</tr>`;
+    const key = COLS[sortCol].key;
+    const rows = S.filter(FILTERS[filt][1]).sort((a, b) => {
+      const va = key(a), vb = key(b);
+      const r = typeof va === "string" ? va.localeCompare(vb, "ko") : va - vb;
+      return sortAsc ? r : -r;
+    });
+    table.tBodies[0].innerHTML = rows.map(s => `<tr>${COLS.map(c => `<td class="${c.cls || ""}">${c.td(s)}</td>`).join("")}</tr>`).join("");
+  }
+  function renderFilters() {
+    fbox.innerHTML = FILTERS.map(([t, f], k) => `<button type="button" class="fbtn" data-f="${k}" aria-pressed="${k === filt}">${t} ${S.filter(f).length}</button>`).join("");
+  }
+  table.addEventListener("click", e => {
+    const b = e.target.closest("th button"); if (!b) return;
+    const k = +b.dataset.k;
+    if (k === sortCol) sortAsc = !sortAsc; else { sortCol = k; sortAsc = !!COLS[k].asc; }
+    renderTable();
+  });
+  fbox.addEventListener("click", e => { const b = e.target.closest(".fbtn"); if (!b) return; filt = +b.dataset.f; renderFilters(); renderTable(); });
+  renderFilters(); renderTable();
+
+  // ── 종목 카드 ───────────────────────────────────────────
+  const YOY_ABBR = { "흑자전환": "흑전", "적자전환": "적전", "적자지속": "적지", "흑자지속": "흑지" };
+  function yoyCell(y) {
+    if (y == null || String(y).trim() === "" || y === "-") return "";
+    const n = parseFloat(String(y).replace(/,/g, ""));
+    if (!isNaN(n)) return `<small class="${dir(n)}">${pct(n, 1)}</small>`;
+    const t = YOY_ABBR[y] || y;
+    return `<small class="${t.startsWith("흑") ? "up" : "down"}">${esc(t)}</small>`;
+  }
+  function finTable(f) {
+    if (!f) return `<h3>실적·컨센서스</h3><p class="muted" style="margin:0">없음</p>`;
+    const hasP = f.rows.some(r => r[1] === "P");
+    const tr = ([label, st, v, y], k) => `<tr${k === f.nq && k > 0 ? ` class="gap"` : ""}><td>${esc(label.replace(/[PE]$/, ""))}${st === "P" || st === "E" ? `<span class="st">${st}</span>` : ""}</td>` +
+      v.map((x, j) => `<td>${won(x)}${yoyCell(y[j])}</td>`).join("") + `</tr>`;
+    return `<h3>${f.est ? "컨센서스" : "실적"} <small>억원 · YoY${f.est ? " · E 추정" : ""}${hasP ? " · P 잠정" : ""}${f.est ? "" : " · 컨센서스 없음"}</small></h3>` +
+      `<div class="table-wrap"><table class="fin"><thead><tr><th>기간</th><th>매출액</th><th>영업이익</th><th>순이익</th></tr></thead><tbody>` +
+      f.rows.map(tr).join("") + `</tbody></table></div>`;
+  }
+  function materials(s) {
+    if (!s.mat.length) return `<h3>재료</h3><p class="none">재료 불분명 — 직전 거래일~당일 특징주 뉴스·공시 없음</p>`;
+    // 회차 기록을 시작한 회차에 처음 본 재료는 그 전부터 있었을 수 있어 시각을 '기록 전'으로 둔다
+    const startT = D.firstRecorded > 0 ? T[D.firstRecorded] : null;
+    return `<h3>재료 <small>처음 확인한 시각 · 누르면 원문</small></h3><ol>` + s.mat.map(m => {
+      const known = !startT || m.hhmm > startT;
+      const add = known && m.hhmm > s.firstHhmm;
+      const day = m.date && m.date !== DATE ? `(${md(m.date)}) ` : "";
+      return `<li><time>${known ? m.hhmm : "기록 전"}</time><span class="tag${add ? " add" : ""}">${m.kind}${add ? " 추가" : ""}</span>` +
+        `<span><a href="${esc(m.url)}" target="_blank" rel="noopener">${day}${esc(m.title)}</a><span class="src">${m.kind === "공시" ? "DART 공시 뷰어" : esc(host(m.url))}</span></span></li>`;
+    }).join("") + `</ol>`;
+  }
+  function historyList(s) {
+    if (!s.history.length) return `<p class="muted" style="margin:6px 0 0;font-size:13px">이전 리포트 기록 없음 — 오늘 처음 실림</p>`;
+    return `<ol class="hist">${s.history.map(([d, f]) => {
+      const note = memoText(d, s.code);
+      return `<li><span class="num">${md(d)}</span>${sp(f)}` +
+        (HOSTED ? `<span class="hist-note">${note ? esc(note) : `<span class="muted">메모 없음</span>`}</span>` : "") + `</li>`;
+    }).join("")}</ol>`;
+  }
+  const memoBox = s => HOSTED ? `
+        <aside class="memo" aria-label="${esc(s.name)} 메모">
+          <h3>내 메모 <small>${md(DATE)} 리포트 · 입력하면 자동 저장</small></h3>
+          <textarea id="memo-${s.code}" data-code="${s.code}" rows="5" placeholder="판단 근거, 매매 계획, 다음에 확인할 점" disabled></textarea>
+          <div class="memo-row"><span class="status" id="st-${s.code}" aria-live="polite">불러오는 중…</span></div>
+          <div><h3>이전 기록 <small>이 종목이 실린 지난 리포트</small></h3><div id="hist-${s.code}">${historyList(s)}</div></div>
+        </aside>` : `
+        <aside class="memo" aria-label="${esc(s.name)} 이전 기록">
+          <h3>내 메모</h3>
+          <p class="memo-off">메모는 투자 리서치 허브에서 씁니다. 어느 기기에서 열어도 같은 메모가 보입니다.</p>
+          ${HUB_LINK ? `<a class="btn" href="${esc(HUB_LINK)}" target="_blank" rel="noopener">사이트에서 열기 ↗</a>` : ""}
+          <div><h3>이전 기록 <small>이 종목이 실린 지난 리포트</small></h3>${historyList(s)}</div>
+        </aside>`;
+  const cards = document.getElementById("cards");
+  cards.innerHTML = S.map(s => `
+    <details class="card" id="s-${s.code}" open>
+      <summary>
+        <span class="s-top"><span class="s-rank">${s.rank}위</span><span class="s-name">${esc(s.name)}</span><span class="s-mkt">${s.mkt} · ${s.code}</span><span class="s-chev" aria-hidden="true">▾</span></span>
+        <span class="s-metrics">
+          <span><span class="num">${won(s.price)}원</span> ${sp(s.flu)}${limitChip(s)}</span>
+          <span><span class="k">거래대금</span><span class="num">${eok(s.tv)}</span> <span class="muted num">×${s.surge.toFixed(1)}</span></span>
+          <span><span class="k">시총</span><span class="num">${eok(s.mac)}</span></span>
+          <span class="chip memo-chip" data-chip="${s.code}"${memoText(DATE, s.code) ? "" : " hidden"}>메모</span>
+        </span>
+      </summary>
+      <div class="card-body">
+        <div class="col">
+          <dl class="kv">
+            <div><dt>최초 포착</dt><dd>${s.firstPrice ? `<span class="num">${s.firstHhmm} · ${won(s.firstPrice)}원</span> ${sp(s.firstFlu)}` : `<span class="num">${s.firstHhmm}</span> <span class="muted">포착가 기록 없음</span>`}</dd></div>
+            <div><dt>포착 후 (종가 기준)</dt><dd>${sp(s.after, 1)}</dd></div>
+            <div><dt>시가 · 고가 · 저가</dt><dd class="num">${pct(s.openFlu, 1)} · <span class="up">${pct(s.highFlu, 1)}</span> · ${pct(s.lowFlu, 1)}</dd></div>
+            <div><dt>${C.avgDays}일 평균 거래대금</dt><dd><span class="num">${eok(s.avg)}</span> <span class="muted">오늘 ×${s.surge.toFixed(1)}</span></dd></div>
+            <div><dt>거래대금 순위</dt><dd><span class="num">${s.rank}위</span> <span class="muted">최고 ${s.bestRank}위</span></dd></div>
+            <div><dt>조건 충족</dt><dd><span class="num">${s.metCount}/${s.tracked}회</span> <span class="muted">포착 이후 기록</span></dd></div>
+          </dl>
+          <figure class="spark" data-code="${s.code}">
+            <h3>등락률 추이 <small>${D.interval}분 회차 · 빨강 = 조건 충족</small></h3>
+            <div class="spark-svg"></div>
+            <figcaption>그래프를 누르거나 가리키면 회차별 값이 보입니다.</figcaption>
+          </figure>
+        </div>
+        <div class="col">
+          <div class="mat">${materials(s)}</div>
+          <div class="fin">${finTable(s.fin)}</div>
+        </div>
+        ${memoBox(s)}
+        <div class="links">
+          ${s.posts.length ? `<span>텔레그램 상세 ${s.posts.filter(p => p[2]).map(([h, , url, kind]) => `<a href="${esc(url)}">${h} ${kind === "new" ? "최초" : "재료 추가"} ↗</a>`).join(" · ")}</span>` : ""}
+          <a href="${esc(s.naver)}" target="_blank" rel="noopener">네이버 증권 ↗</a>
+        </div>
+      </div>
+    </details>`).join("");
+
+  // 등락률 추이 — 0~30% 공통 눈금, KRX 정규장 음영, 조건선
+  function drawSpark(fig) {
+    const s = BY_CODE[fig.dataset.code], box = fig.querySelector(".spark-svg");
+    const w = Math.max(280, Math.round(box.clientWidth || 480)), h = 160, L = 34, R = 62, TP = 16, B = 24;
+    const x = i => L + i * (w - L - R) / Math.max(1, LAST), y = p => TP + (30 - Math.max(0, Math.min(30, p))) / 30 * (h - TP - B);
+    let trk = "", met = "";
+    for (let i = 0; i < N; i++) {
+      if (!s.series[i]) continue;
+      const pt = `${x(i).toFixed(1)},${y(s.flus[i]).toFixed(1)}`;
+      trk += `${i > 0 && s.series[i - 1] ? "L" : "M"}${pt}`;
+      if (s.met[i]) met += `${i > 0 && s.met[i - 1] ? "L" : "M"}${pt}`;
+    }
+    const grid = [0, C.flu, 20, 30].map(v => `<line class="${v === C.flu ? "sv-thr" : "sv-grid"}" x1="${L}" x2="${w - R}" y1="${y(v)}" y2="${y(v)}"/>` +
+      `<text class="sv-lbl" x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v}${v === 30 ? "%" : ""}</text>`).join("");
+    const ticks = ["09:00", "12:00", "15:30", "20:00"].map(t => [T.indexOf(t), t]).filter(([i]) => i >= 0)
+      .map(([i, t]) => `<text class="sv-lbl" x="${x(i)}" y="${h - 6}" text-anchor="middle">${t}</text>`).join("");
+    const k0 = T.indexOf("09:00"), k1 = T.indexOf("15:30");
+    const band = k0 >= 0 && k1 > k0 ? `<rect class="sv-band" x="${x(k0)}" y="${TP}" width="${x(k1) - x(k0)}" height="${h - TP - B}"/>` : "";
+    const posts = s.posts.filter(p => p[1] != null && p[1] !== s.firstSlot && s.series[p[1]])
+      .map(([, i]) => `<circle class="sv-post" cx="${x(i)}" cy="${y(s.flus[i])}" r="4.5"/>`).join("");
+    const first = s.firstSlot != null ? `<circle class="sv-first" cx="${x(s.firstSlot)}" cy="${y(s.firstFlu)}" r="4.5"/>` +
+      `<text class="sv-firstlbl" x="${x(s.firstSlot)}" y="${y(s.firstFlu) - 10}" text-anchor="${s.firstSlot > LAST * 0.8 ? "end" : "middle"}">포착 ${s.firstHhmm}</text>` : "";
+    const endI = D.lastSlot;
+    box.innerHTML = `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="${esc(s.name)} 등락률 추이: 포착 ${s.firstHhmm}, 종가 ${pct(s.flu)}">` +
+      band + grid + ticks + `<path class="sv-trk" d="${trk}"/><path class="sv-met" d="${met}"/>` + posts + first +
+      `<circle class="sv-end" cx="${x(endI)}" cy="${y(s.flu)}" r="4.5"/>` +
+      `<text class="sv-endlbl" x="${x(endI) + 8}" y="${y(s.flu) + 4}">${pct(s.flu, 1)}</text>` +
+      `<g class="cur" visibility="hidden"><line class="sv-cur" y1="${TP}" y2="${h - B}"/><circle class="sv-curdot" r="4"/></g>` +
+      `<rect class="sv-hit" x="${L}" y="0" width="${w - L - R}" height="${h}"/></svg>`;
+    const svg = box.firstChild, g = svg.querySelector(".cur"), cap = fig.querySelector("figcaption");
+    const move = e => {
+      const r = svg.getBoundingClientRect(), px = (e.clientX - r.left) * w / r.width;
+      let i = Math.max(0, Math.min(LAST, Math.round((px - L) / (w - L - R) * LAST)));
+      if (!s.series[i]) return;
+      g.setAttribute("visibility", "visible");
+      g.querySelector("line").setAttribute("x1", x(i)); g.querySelector("line").setAttribute("x2", x(i));
+      const c = g.querySelector("circle"); c.setAttribute("cx", x(i)); c.setAttribute("cy", y(s.flus[i]));
+      cap.innerHTML = `<b class="num">${T[i]}</b> · ${sp(s.flus[i])} · <span class="num">${won(s.prices[i])}원</span> · ${s.ranks[i]}위 · ` +
+        `<span class="num">${eok(s.tvs[i])}</span> · ${s.met[i] ? "조건 충족" : "조건 미달"}`;
+    };
+    svg.addEventListener("pointermove", move);
+    svg.addEventListener("pointerdown", move);
+  }
+  const figs = [...document.querySelectorAll(".spark")];
+  figs.forEach(drawSpark);
+  figs.forEach(f => f.closest(".card").addEventListener("toggle", e => { if (e.target.open) drawSpark(f); }));
+  let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => figs.forEach(drawSpark), 150); });
+
+  // ── 메모 입력·자동 저장 (사이트에서만) ─────────────────
+  //   ../memo.js 가 비공개 메모 저장소(GitHub)에 저장한다. 저장 전 입력은 이 기기에 보관했다가 다시 보낸다.
+  const savebar = document.getElementById("savebar"), savemsg = document.getElementById("savemsg");
+  const retryBtn = document.getElementById("saveAll");
+  let retryFn = null;
+  function showBar(msg, fn) { savemsg.textContent = msg; retryFn = fn; retryBtn.hidden = !fn; savebar.hidden = false; }
+  const hideBar = () => { savebar.hidden = true; };
+  retryBtn.addEventListener("click", () => retryFn && retryFn());
+  const setStatus = (code, t) => { const el = document.getElementById(`st-${code}`); if (el) el.textContent = t; };
+  function refreshMemoUI() {
+    S.forEach(s => { document.querySelector(`[data-chip="${s.code}"]`).hidden = !memoText(DATE, s.code); });
+  }
+  function onMemoChange(state, keys, err) {
+    const mine = keys.filter(([d, c]) => d === DATE && BY_CODE[c]).map(([, c]) => c);
+    const t = state === "saving" ? "저장 중…" : state === "saved" ? `저장됨 ${hm(new Date())}` : "저장 실패 · 이 기기에 보관 중, 곧 다시 시도";
+    mine.forEach(c => setStatus(c, t));
+    if (state === "error") showBar(`메모 저장 실패 — ${err?.message || "연결 오류"}`, () => memoApi.flush());
+    else if (state === "saved") hideBar();
+  }
+  async function initMemo() {
+    hideBar();
+    try {
+      memoApi ||= await import(new URL("../memo.js", location.href).href);
+      const years = [...new Set([DATE, ...S.flatMap(s => s.history.map(([d]) => d))].map(d => d.slice(0, 4)))];
+      const all = await memoApi.load(years);
+      for (const k of Object.keys(MEMO)) delete MEMO[k];
+      Object.assign(MEMO, all);
+      memoApi.onChange(onMemoChange);
+      S.forEach(s => {
+        const ta = document.getElementById(`memo-${s.code}`);
+        ta.value = memoText(DATE, s.code);
+        ta.disabled = false;
+        setStatus(s.code, memoApi.isPending(DATE, s.code) ? "이 기기에 보관 중 · 곧 저장" : memoText(DATE, s.code) ? "저장됨" : "메모 없음");
+        document.getElementById(`hist-${s.code}`).innerHTML = historyList(s);
+      });
+      refreshMemoUI(); renderFilters(); renderTable();
+    } catch (e) {
+      S.forEach(s => setStatus(s.code, "메모를 불러오지 못했습니다"));
+      showBar(`메모 저장소에 연결하지 못했습니다 — ${e.message}`, initMemo);
+    }
+  }
+  let tt;
+  cards.addEventListener("input", e => {
+    const ta = e.target.closest("textarea[data-code]"); if (!ta || !memoApi) return;
+    const code = ta.dataset.code, t = ta.value.trim();
+    (MEMO[DATE] ||= {})[code] = { t, at: Date.now() };
+    memoApi.set(DATE, code, t);
+    setStatus(code, "입력 중…");
+    clearTimeout(tt);
+    tt = setTimeout(() => { refreshMemoUI(); renderFilters(); renderTable(); }, 250);
+  });
+  cards.addEventListener("focusout", e => { if (e.target.matches("textarea[data-code]") && memoApi) memoApi.flush(); });
+  cards.addEventListener("keydown", e => {
+    if (e.target.matches("textarea[data-code]") && e.key === "Enter" && (e.ctrlKey || e.metaKey) && memoApi) { e.preventDefault(); memoApi.flush(); }
+  });
+  addEventListener("beforeunload", e => {
+    if (memoApi && memoApi.hasPending()) { memoApi.flush(); e.preventDefault(); e.returnValue = ""; }
+  });
+  if (HOSTED) initMemo();
+
+  // 이름 링크로 이동하면 카드 펼치기 · 모두 접기
+  document.addEventListener("click", e => {
+    const a = e.target.closest('a[href^="#s-"]'); if (!a) return;
+    const d = document.getElementById(a.getAttribute("href").slice(1)); if (d) d.open = true;
+  });
+  const tg = document.getElementById("toggleAll");
+  tg.addEventListener("click", () => {
+    const all = [...document.querySelectorAll(".card")], open = all.some(d => d.open);
+    all.forEach(d => { d.open = !open; });
+    tg.textContent = open ? "모두 펼치기" : "모두 접기";
+  });
+})();
+</script>
+</body>
+</html>
